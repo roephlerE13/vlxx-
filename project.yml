@@ -1,0 +1,77 @@
+# XcodeGen spec — Xcode project được sinh ra trong CI, không commit .xcodeproj.
+# Cùng khuôn với ios-swiftui-app-template, chỉ đổi tên app + thêm quyền camera.
+#
+# Đổi tên app:
+#   1. `name:` dưới đây (dùng cho scheme, .xcodeproj, product, tên IPA — CI tự đọc)
+#   2. PRODUCT_BUNDLE_IDENTIFIER + INFOPLIST_KEY_CFBundleDisplayName
+#   3. Đổi tên target test GhostCamTests cho khớp
+name: GhostCam
+
+options:
+  bundleIdPrefix: com.ghostcam
+  deploymentTarget:
+    iOS: "14.0"
+  createIntermediateGroups: true
+  groupSortPosition: top
+
+settings:
+  base:
+    SWIFT_VERSION: "5.0"
+    # Build không ký — ký trên máy bằng Sideloadly / AltStore / TrollStore.
+    CODE_SIGNING_REQUIRED: "NO"
+    CODE_SIGNING_ALLOWED: "NO"
+    CODE_SIGN_IDENTITY: ""
+    MARKETING_VERSION: "1.1.1"
+    CURRENT_PROJECT_VERSION: "3"
+
+targets:
+  GhostCam:
+    type: application
+    platform: iOS
+    sources:
+      - path: Sources
+      - path: Resources
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.ghostcam.demo
+        GENERATE_INFOPLIST_FILE: "YES"
+        TARGETED_DEVICE_FAMILY: "1" # iPhone
+        ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
+        ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME: AccentColor
+        INFOPLIST_KEY_CFBundleDisplayName: "GhostCam"
+        INFOPLIST_KEY_UILaunchScreen_Generation: "YES"
+        # Bắt buộc với app SwiftUI dùng @main: thiếu key này dễ ra màn hình đen
+        INFOPLIST_KEY_UIApplicationSceneManifest_Generation: "YES"
+        INFOPLIST_KEY_UIApplicationSupportsIndirectInputEvents: "YES"
+        INFOPLIST_KEY_UISupportedInterfaceOrientations: "UIInterfaceOrientationPortrait"
+        # Thiếu 3 dòng này app crash ngay khi mở camera / thư viện ảnh
+        INFOPLIST_KEY_NSCameraUsageDescription: "Mo camera de test hook chen frame gia."
+        INFOPLIST_KEY_NSMicrophoneUsageDescription: "Test cuoc goi video."
+        INFOPLIST_KEY_NSPhotoLibraryUsageDescription: "Chon video/anh lam nguon gia."
+
+  GhostCamTests:
+    type: bundle.unit-test
+    platform: iOS
+    sources:
+      - path: Tests
+    dependencies:
+      - target: GhostCam
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.ghostcam.demo.tests
+        GENERATE_INFOPLIST_FILE: "YES"
+
+schemes:
+  GhostCam:
+    build:
+      targets:
+        GhostCam: all
+        GhostCamTests: [test]
+    run:
+      config: Debug
+    test:
+      config: Debug
+      targets:
+        - GhostCamTests
+    archive:
+      config: Release

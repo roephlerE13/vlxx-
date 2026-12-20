@@ -1,0 +1,142 @@
+name: Build CamGhost + IPA
+
+# FIX 2026-12-17: bỏ hẳn khối `concurrency` + trigger `push`.
+#   Lỗi cũ: "Cancelling since a higher priority waiting request for
+#   camghost-refs/heads/main exists" -> commit file workflow sinh ra 1 run,
+#   bấm Run workflow sinh ra run thứ 2, run sau đá run trước -> cả 2 bị cancel.
+#   Giờ chỉ chạy khi bấm tay, không tự chạy khi push nữa.
+#
+#   Actions -> "Build CamGhost + IPA" -> Run workflow
+#     ipa_url để trống  -> build app demo GhostCam rồi inject  (test hook end-to-end)
+#     ipa_url có link   -> tải IPA ĐÃ DECRYPT của app thật rồi inject
+#     binary_name       -> chỉ điền khi tên binary khác tên .app
+#
+# Artifact: CamGhost-dylib (cho TrollFools) + patched-ipa (file cài được)
+# QUAN TRỌNG: mỗi lần chỉ bấm Run 1 lần, đợi nó chạy xong hẵng bấm lại.
+
+on:
+  workflow_dispatch:
+    inputs:
+      ipa_url:
+        description: "Link IPA da decrypt (de trong = build app demo GhostCam)"
+        required: false
+        default: ""
+      binary_name:
+        description: "Ten binary trong .app (de trong = trung ten .app)"
+        required: false
+        default: ""
+
+# KHÔNG đặt `concurrency:` ở đây. Đặt vào là GitHub tự cancel run này khi có
+# run khác cùng nhánh -> "The operation was canceled." giữa lúc build.
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    name: Build CamGhost + injected IPA
+    runs-on: macos-latest
+    timeout-minutes: 45
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v5
+
+      - name: Select Xcode
+        uses: maxim-lobanov/setup-xcode@v1
+        with:
+          xcode-version: latest-stable
+
+      - name: Debug info
+        run: |
+          set -euo pipefail
+          uname -m
+          sw_vers
+          xcodebuild -version
+          xcrun --sdk iphoneos --show-sdk-version
+
+      - name: Install tools
+        run: |
+          set -euo pipefail
+          brew install xcodegen
+          # ldid chỉ để ký ad-hoc; nếu formula không có thì codesign trong script lo
+          brew install ldid || echo "ldid khong cai duoc -> dung codesign"
+
+      - name: Resolve app name
+        id: app
+        run: |
+          set -euo pipefail
+          NAME=$(awk -F':' '/^name:/{gsub(/["[:space:]]/,"",$2); print $2; exit}' project.yml)
+          if [ -z "$NAME" ]; then echo "::error::Khong doc duoc 'name:' trong project.yml"; exit 1; fi
+          echo "name=$NAME" >> "$GITHUB_OUTPUT"
+          echo "App: $NAME"
+
+      # ---------- 1) dylib ----------
+      - name: Build CamGhost.dylib
+        run: |
+          set -euo pipefail
+          chmod +x Scripts/*.sh
+          bash Scripts/build_dylib.sh
+
+      - name: Verify dylib
+        run: |
+          set -euo pipefail
+          file build/CamGhost.dylib
+          lipo -info build/CamGhost.dylib
+          otool -D build/CamGhost.dylib
+          # nm -g (external), KHONG dung -U (undefined only)
+          nm -g build/CamGhost.dylib | grep -i camghoststart \
+            || { echo "::error::Khong thay symbol CamGhostStart trong dylib"; exit 1; }
+
+      # Upload dylib NGAY, trước khi build app: app build lỗi vẫn còn dylib để dùng
+      - name: Upload CamGhost.dylib
+        uses: actions/upload-artifact@v4
+        with:
+          name: CamGhost-dylib
+          path: build/CamGhost.dylib
+          if-no-files-found: error
+          retention-days: 14
+
+      # ---------- 2) IPA nguồn ----------
+      - name: Lay IPA nguon
+        env:
+          IPA_URL: ${{ inputs.ipa_url }}
+        run: |
+          set -euo pipefail
+          mkdir -p input
+          if [ -n "${IPA_URL:-}" ]; then
+            echo "==> Tai IPA tu link"
+            curl -L --fail --retry 3 --retry-delay 2 -o input/app.ipa "$IPA_URL"
+          else
+            echo "==> Khong co link -> build app demo"
+            bash Scripts/build_ipa.sh
+            SRC=$(ls build/*-unsigned.ipa | head -1)
+            cp "$SRC" input/app.ipa
+          fi
+          ls -lh input/app.ipa
+
+      # ---------- 3) inject ----------
+      - name: Inject CamGhost vao IPA
+        env:
+          BIN_NAME: ${{ inputs.binary_name }}
+        run: |
+          set -euo pipefail
+          bash Scripts/inject_ipa.sh input/app.ipa "${BIN_NAME:-}"
+
+      - name: Upload IPA da inject
+        uses: actions/upload-artifact@v4
+        with:
+          name: patched-ipa
+          path: out/*.ipa
+          if-no-files-found: error
+          retention-days: 14
+
+      - name: Ket qua
+        if: always()
+        run: |
+          {
+            echo "### Ket qua"
+            echo "- dylib: build/CamGhost.dylib"
+            ls -lh build/CamGhost.dylib 2>/dev/null || echo "- dylib: KHONG CO"
+            ls -lh out/*.ipa 2>/dev/null || echo "- ipa: KHONG CO (xem log buoc phia tren)"
+          } >> "$GITHUB_STEP_SUMMARY"

@@ -1,0 +1,34 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+    <key>Enabled</key>
+    <true/>
+    <key>Mode</key>
+    <string>video</string>
+    <key>VideoFile</key>
+    <string>source.mov</string>
+    <key>ImageFile</key>
+    <string>source.jpg</string>
+    <key>Mirror</key>
+    <false/>
+    <key>ApplyToVideoOutput</key>
+    <true/>
+    <key>ApplyToPhotoOutput</key>
+    <true/>
+    <key>ApplyToImagePicker</key>
+    <true/>
+    <key>BypassBiometrics</key>
+    <false/>
+    <key>BundleAllowList</key>
+    <array/>
+    <key>OffsetX</key>
+    <real>0.0</real>
+    <key>OffsetY</key>
+    <real>0.0</real>
+    <key>Scale</key>
+    <real>1.0</real>
+    <key>ShowMovePad</key>
+    <true/>
+</dict>
+</plist>
