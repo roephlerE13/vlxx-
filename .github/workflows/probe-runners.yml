@@ -1,0 +1,35 @@
+name: Probe macOS runners
+
+# Chạy workflow này khi gặp lỗi:
+#   "The configuration 'macos-14-arm64-us-default' is not supported"
+# Nó thử tất cả label runner macOS, in ra cái nào chạy được + kiến trúc máy.
+# Job xanh = label đó dùng được -> đem label đó thay vào build-all.yml.
+
+on:
+  workflow_dispatch:
+
+jobs:
+  probe:
+    name: ${{ matrix.os }}
+    runs-on: ${{ matrix.os }}
+    continue-on-error: true
+    strategy:
+      fail-fast: false
+      matrix:
+        os:
+          - macos-13
+          - macos-14
+          - macos-15
+          - macos-13-large
+          - macos-14-large
+          - macos-14-xlarge
+          - macos-15-large
+          - macos-15-xlarge
+    steps:
+      - name: Info
+        run: |
+          echo "label   : ${{ matrix.os }}"
+          echo "arch    : $(uname -m)"
+          echo "os      : $(sw_vers -productVersion)"
+          xcodebuild -version || true
+          xcrun --sdk iphoneos --show-sdk-version || true
